@@ -8,6 +8,7 @@
 
 #include "core/config.hpp"
 #include "core/i18n.hpp"
+#include "core/mod_context.hpp"
 #include "core/theme.hpp"
 #include "herding/herd_manager.hpp"
 
@@ -29,7 +30,7 @@ public:
     /**
      * Polls F8/F9 hotkeys and menu navigation keys, updating the layered window on state change.
      */
-    void tick(HerdManager& manager, ModConfig& cfg, HWND gameHwnd);
+    void tick(HerdManager& manager, ModConfig& cfg, HWND gameHwnd, ModSuiteContext& modCtx);
 
 private:
     bool isKeyPressedEdge(int vk);

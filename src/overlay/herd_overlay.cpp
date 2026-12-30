@@ -190,8 +190,11 @@ void HerdOverlay::handleMenuInput(HerdManager& manager, ModConfig& cfg, bool& di
     }
 }
 
-void HerdOverlay::tick(HerdManager& manager, ModConfig& cfg, HWND gameHwnd) {
+void HerdOverlay::tick(HerdManager& manager, ModConfig& cfg, HWND gameHwnd, ModSuiteContext& modCtx) {
     if (!m_hwnd || !gameHwnd || !IsWindow(gameHwnd)) return;
+
+    HerdSnapshot snap = manager.getSnapshot();
+    modCtx.setHerdingActive(snap.herdActive);
 
     HWND fg = GetForegroundWindow();
     bool gameFocused = (fg == gameHwnd || fg == m_hwnd);
@@ -200,17 +203,22 @@ void HerdOverlay::tick(HerdManager& manager, ModConfig& cfg, HWND gameHwnd) {
         return;
     }
 
-    if (isKeyPressedEdge(cfg.menuKey)) {
-        m_menuOpen = !m_menuOpen;
-        m_lastRenderHash = 0;
+    bool sharedF7 = (cfg.menuKey == VK_F7);
+    bool canToggleMenu = !sharedF7 || (!modCtx.isGamblingActive() && (snap.herdActive || m_menuOpen));
+
+    if (canToggleMenu) {
+        if (isKeyPressedEdge(cfg.menuKey)) {
+            m_menuOpen = !m_menuOpen;
+            m_lastRenderHash = 0;
+        }
+    } else if (cfg.menuKey >= 0 && cfg.menuKey < 256) {
+        m_prevKeyState[cfg.menuKey] = ((GetAsyncKeyState(cfg.menuKey) & 0x8000) != 0) ? 1 : 0;
     }
 
-    if (isKeyPressedEdge(cfg.regroupKey)) {
+    if (cfg.regroupKey > 0 && snap.herdActive && isKeyPressedEdge(cfg.regroupKey)) {
         manager.requestRegroupNow();
         m_lastRenderHash = 0;
     }
-
-    HerdSnapshot snap = manager.getSnapshot();
 
     if (m_menuOpen) {
         bool dirty = false;

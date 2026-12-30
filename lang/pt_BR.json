@@ -1,6 +1,6 @@
 {
   "app.title": "Easy Herding",
-  "hud.hotkeys": "F8 Menu • F9 Reunir",
+  "hud.hotkeys": "F7 Menu",
   "hud.herd_active": "Rebanho Ativo",
   "hud.herd_idle": "Sem Rebanho Ativo",
   "hud.cattle_count": "Gado",
@@ -14,7 +14,7 @@
   "hud.status_protected": "Protegido",
   "hud.status_watching": "Monitorando",
   "menu.title": "Easy Herding — Controles",
-  "menu.hotkeys": "Setas • Espaço • Esc/F8",
+  "menu.hotkeys": "Setas • Espaço • Esc/F7",
   "menu.opt.guide_objective": "Guiar Líder ao Objetivo",
   "menu.opt.guide_objective_desc": "Mantém a líder indo direto ao objetivo da missão ou marcador do mapa",
   "menu.opt.keep_tight": "Seguir o Líder (Não Separar)",
@@ -27,10 +27,10 @@
   "menu.opt.show_hud_desc": "Exibe automaticamente o status do rebanho durante a atividade",
   "menu.opt.follow_radius": "Raio do Rebanho",
   "menu.opt.follow_radius_desc": "Esquerda/Direita ou Espaço para ajustar a distância do líder",
-  "menu.opt.regroup_now": "Reunir Rebanho Atrás do Líder Agora [F9]",
+  "menu.opt.regroup_now": "Reunir Rebanho Atrás do Líder Agora",
   "menu.opt.regroup_now_desc": "Traz na hora todo o gado ativo organizado atrás da líder",
   "menu.status.no_herd": "Nenhum rebanho de gado ativo no momento",
   "menu.status.active_herd": "Rebanho ativo detectado",
-  "menu.footer": "Setas: Navegar  |  Espaço/Enter: Alternar  |  F9: Reunir  |  F8/Esc: Fechar",
+  "menu.footer": "Setas: Navegar  |  Espaço/Enter: Alternar  |  F7/Esc: Fechar",
   "unit.meters": "m"
 }

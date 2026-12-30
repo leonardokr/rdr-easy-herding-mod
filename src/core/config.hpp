@@ -34,8 +34,8 @@ struct ModConfig {
     float followRadiusMeters = 10.0f;
     float teleportPullMeters = 22.0f;
 
-    int menuKey = VK_F8;
-    int regroupKey = VK_F9;
+    int menuKey = VK_F7;
+    int regroupKey = 0;
 
     OverlayAnchor anchor = OverlayAnchor::TopRight;
     float scale = 1.0f;
@@ -112,8 +112,8 @@ inline void writeDefaultIniIfMissing(const std::wstring& path) {
     ofs << "; RDR.EasyHerding - Red Dead Redemption (PC) Cattle Herding Assist & Anti-Stampede\r\n"
         << ";\r\n"
         << "; Hotkeys use Windows Virtual-Key codes (hex or decimal):\r\n"
-        << ";   F8 = 0x77 (119) - Toggle Herding Menu\r\n"
-        << ";   F9 = 0x78 (120) - Instant Regroup Herd Behind Leader\r\n"
+        << ";   F7 = 0x76 (118) - Universal Context Menu (opens Easy Herding while herding)\r\n"
+        << ";   RegroupKey = 0 (disabled by default; use the F7 menu button, or set e.g. 0x78 for F9)\r\n"
         << ";\r\n"
         << "[General]\r\n"
         << "Enabled=1\r\n"
@@ -130,8 +130,8 @@ inline void writeDefaultIniIfMissing(const std::wstring& path) {
         << "TeleportPullMeters=22.0\r\n"
         << "\r\n"
         << "[Hotkeys]\r\n"
-        << "MenuKey=0x77\r\n"
-        << "RegroupKey=0x78\r\n"
+        << "MenuKey=0x76\r\n"
+        << "RegroupKey=0\r\n"
         << "\r\n"
         << "[Overlay]\r\n"
         << "Anchor=top-right\r\n"
@@ -180,10 +180,10 @@ inline ModConfig loadConfig(HMODULE hMod) {
         cfg.teleportPullMeters = cfg.followRadiusMeters + 4.0f;
     }
 
-    GetPrivateProfileStringW(L"Hotkeys", L"MenuKey", L"0x77", buf, 64, path.c_str());
-    cfg.menuKey = parseVkCode(buf, VK_F8);
-    GetPrivateProfileStringW(L"Hotkeys", L"RegroupKey", L"0x78", buf, 64, path.c_str());
-    cfg.regroupKey = parseVkCode(buf, VK_F9);
+    GetPrivateProfileStringW(L"Hotkeys", L"MenuKey", L"0x76", buf, 64, path.c_str());
+    cfg.menuKey = parseVkCode(buf, VK_F7);
+    GetPrivateProfileStringW(L"Hotkeys", L"RegroupKey", L"0", buf, 64, path.c_str());
+    cfg.regroupKey = (std::wcscmp(buf, L"0") == 0) ? 0 : parseVkCode(buf, 0);
 
     std::string anchorStr = toLowerTrim(readNarrow(L"Overlay", L"Anchor", L"top-right"));
     if (anchorStr == "top-left") cfg.anchor = OverlayAnchor::TopLeft;

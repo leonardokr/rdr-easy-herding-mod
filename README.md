@@ -9,9 +9,8 @@ Standalone, zero-dependency C++17 ASI mod for **Red Dead Redemption (PC x64)** t
 - **Follow Leader (Keep Herd Tight):** Automatically identifies the herd leader (`BLIP_HERD_MAIN` / squad leader), gently guides drifting cattle back with native `TASK_GO_NEAR_ACTOR`, and safely regroups stuck or bolting cows behind the leader at exact terrain height (`FIND_GROUND_INTERSECTION`). Never pulls cattle that have already reached `goal_squad`.
 - **Anti-Stampede & Straggler Recall:** Disables panic/weapon reactions on herd cattle and immediately recalls any cow entering `straggle_squad` or `return_squad`.
 - **Immortal Herd:** Keeps all herd cattle invulnerable with full health and stamina so no cow is ever lost to cliffs, lightning, predators, or collisions.
-- **Compact Auto-HUD & `F8` Controls Menu:**
-  - **`F8`:** Toggle the interactive settings menu (Arrows to navigate, `Space`/`Enter` to toggle checkboxes or cycle follow radius, `Esc`/`F8` to close).
-  - **`F9`:** Instantly regroup all active cattle into a clean staggered formation behind the herd leader.
+- **Compact Auto-HUD & Universal `F7` Controls Menu:**
+  - **`F7`:** Context-aware universal menu key — opens Easy Herding's interactive menu while herding (Arrows to navigate, `Space`/`Enter` to toggle checkboxes, cycle follow radius, or regroup the herd immediately, `Esc`/`F7` to close), while automatically yielding `F7` to Easy Gambling at tables and Animal Tracker in free-roam.
 - **Bilingual (`en_US` / `pt_BR`) & Themeable (`neutral` / `western`)** via `RDR.EasyHerding.ini`.
 
 ## Installation

@@ -1,6 +1,6 @@
 {
   "app.title": "Easy Herding",
-  "hud.hotkeys": "F8 Menu • F9 Regroup",
+  "hud.hotkeys": "F7 Menu",
   "hud.herd_active": "Herd Active",
   "hud.herd_idle": "No Active Herd",
   "hud.cattle_count": "Cattle",
@@ -14,7 +14,7 @@
   "hud.status_protected": "Protected",
   "hud.status_watching": "Monitoring",
   "menu.title": "Easy Herding — Controls",
-  "menu.hotkeys": "Up/Down • Space • Esc/F8",
+  "menu.hotkeys": "Up/Down • Space • Esc/F7",
   "menu.opt.guide_objective": "Guide Leader to Objective",
   "menu.opt.guide_objective_desc": "Steers the herd leader straight to the mission goal or map waypoint",
   "menu.opt.keep_tight": "Follow Leader (Keep Herd Tight)",
@@ -27,10 +27,10 @@
   "menu.opt.show_hud_desc": "Auto-displays live herd status while a herding mission is active",
   "menu.opt.follow_radius": "Follow Radius",
   "menu.opt.follow_radius_desc": "Left/Right or Space to cycle tightness around the leader",
-  "menu.opt.regroup_now": "Regroup Herd Behind Leader Now [F9]",
+  "menu.opt.regroup_now": "Regroup Herd Behind Leader Now",
   "menu.opt.regroup_now_desc": "Instantly gathers all active cattle neatly behind the leader",
   "menu.status.no_herd": "No active cattle herd detected right now",
   "menu.status.active_herd": "Active herd detected",
-  "menu.footer": "Arrows: Navigate  |  Space/Enter: Toggle  |  F9: Regroup  |  F8/Esc: Close",
+  "menu.footer": "Arrows: Navigate  |  Space/Enter: Toggle  |  F7/Esc: Close",
   "unit.meters": "m"
 }
