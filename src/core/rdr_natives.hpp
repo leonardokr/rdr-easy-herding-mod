@@ -30,6 +30,14 @@ struct RawSquadInfo {
 };
 
 /**
+ * Active minimap blip discovered in g_BlipTable with decoded world position.
+ */
+struct RawBlipInfo {
+    int32_t iconId = -1;
+    Vec3 pos{};
+};
+
+/**
  * Low-level RDR1 (PC x64) engine bridge resolving native script handlers via .text AOBs,
  * enumerating live cattle actors and gohSquadHandler objects, and invoking natives safely
  * on the main game script thread via a reversible scrThread::Update vtable hook.
@@ -49,6 +57,7 @@ public:
 
     void enumerateLiveCattle(std::vector<RawCattleActor>& out) const;
     void enumerateSquads(std::vector<RawSquadInfo>& out) const;
+    void enumerateActiveBlips(std::vector<RawBlipInfo>& out) const;
 
     uint32_t getPlayerActor(int32_t slot = 0) const;
     bool isActorValid(uint32_t actor) const;
@@ -75,6 +84,7 @@ public:
 
     void taskClear(uint32_t actor) const;
     void taskGoNearActor(uint32_t actor, uint32_t targetActor, float dist, int32_t moveType) const;
+    void taskGoNearCoord(uint32_t actor, const Vec3& targetPos, float stopDist, int32_t moveType) const;
     void taskFollowActor(uint32_t actor, uint32_t targetActor) const;
     void teleportActor(uint32_t actor, const Vec3& pos, bool snapGround = true) const;
     bool findGroundIntersection(const Vec3& startPos, float searchDist, Vec3& outGroundPos) const;
@@ -91,6 +101,7 @@ private:
     uintptr_t m_actorEnumTableAddr = 0;
     uintptr_t m_actorEnumCountAddr = 0;
     uintptr_t m_gohSquadVtable = 0;
+    uintptr_t m_blipTableAddr = 0;
 
     uintptr_t m_cachedEnumTablePtr = 0;
     size_t m_cachedCattleEnumCount = 0;
@@ -116,6 +127,7 @@ private:
     NativeHandler m_fnSetActorAllowWeaponReactions = nullptr;
     NativeHandler m_fnTaskClear = nullptr;
     NativeHandler m_fnTaskGoNearActor = nullptr;
+    NativeHandler m_fnTaskGoNearCoord = nullptr;
     NativeHandler m_fnTaskFollowActor = nullptr;
     NativeHandler m_fnTeleportActor = nullptr;
     NativeHandler m_fnFindGroundIntersection = nullptr;

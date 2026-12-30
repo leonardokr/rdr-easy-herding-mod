@@ -22,6 +22,7 @@ enum class OverlayAnchor {
  */
 struct ModConfig {
     bool enabled = true;
+    bool guideToObjective = true;
     bool keepHerdTight = true;
     bool preventStampede = true;
     bool immortalHerd = true;
@@ -116,6 +117,7 @@ inline void writeDefaultIniIfMissing(const std::wstring& path) {
         << ";\r\n"
         << "[General]\r\n"
         << "Enabled=1\r\n"
+        << "GuideToObjective=1\r\n"
         << "KeepHerdTight=1\r\n"
         << "PreventStampede=1\r\n"
         << "ImmortalHerd=1\r\n"
@@ -144,6 +146,7 @@ inline ModConfig loadConfig(HMODULE hMod) {
     writeDefaultIniIfMissing(path);
 
     cfg.enabled = GetPrivateProfileIntW(L"General", L"Enabled", 1, path.c_str()) != 0;
+    cfg.guideToObjective = GetPrivateProfileIntW(L"General", L"GuideToObjective", 1, path.c_str()) != 0;
     cfg.keepHerdTight = GetPrivateProfileIntW(L"General", L"KeepHerdTight", 1, path.c_str()) != 0;
     cfg.preventStampede = GetPrivateProfileIntW(L"General", L"PreventStampede", 1, path.c_str()) != 0;
     cfg.immortalHerd = GetPrivateProfileIntW(L"General", L"ImmortalHerd", 1, path.c_str()) != 0;
@@ -201,6 +204,7 @@ inline ModConfig loadConfig(HMODULE hMod) {
 
 inline void saveRuntimeSettings(HMODULE hMod, const ModConfig& cfg) {
     std::wstring path = getIniPath(hMod);
+    WritePrivateProfileStringW(L"General", L"GuideToObjective", cfg.guideToObjective ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"KeepHerdTight", cfg.keepHerdTight ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"PreventStampede", cfg.preventStampede ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"General", L"ImmortalHerd", cfg.immortalHerd ? L"1" : L"0", path.c_str());

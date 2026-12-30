@@ -60,14 +60,14 @@ void testLeaderSelection() {
     Vec3 player{ 0.0f, 100.0f, 0.0f };
 
     std::vector<HerdCowSample> cows = {
-        { 101, true,  false, true,  12, { 50.0f, 100.0f, 50.0f } },
-        { 102, true,  false, false, 12, { 10.0f, 100.0f, 10.0f } },
-        { 103, true,  false, false, 99, { 15.0f, 100.0f, 12.0f } },
-        { 104, true,  false, false, 12, { 12.0f, 100.0f, 14.0f } },
+        { 101, true,  false, true,  HerdEval::kBlipHerd,     { 50.0f, 100.0f, 50.0f } },
+        { 102, true,  false, false, HerdEval::kBlipHerd,     { 10.0f, 100.0f, 10.0f } },
+        { 103, true,  false, false, HerdEval::kBlipHerdMain, { 15.0f, 100.0f, 12.0f } },
+        { 104, true,  false, false, HerdEval::kBlipHerd,     { 12.0f, 100.0f, 14.0f } },
     };
     REQUIRE(HerdEval::selectHerdLeader(cows, 102, player) == 103);
 
-    cows[2].blipIcon = 12;
+    cows[2].blipIcon = HerdEval::kBlipHerd;
     REQUIRE(HerdEval::selectHerdLeader(cows, 102, player) == 102);
 
     REQUIRE(HerdEval::selectHerdLeader(cows, 101, player) == 102);
@@ -78,6 +78,36 @@ void testLeaderSelection() {
     };
     REQUIRE(HerdEval::selectHerdLeader(straysOnly, 0, player) == 202);
     std::cout << "[PASS] Herd leader selection priority\n";
+}
+
+void testObjectiveTargetAndPace() {
+    Vec3 leader{ 100.0f, 80.0f, 100.0f };
+    Vec3 target{};
+    bool isWp = false;
+
+    std::vector<RawBlipInfo> blips = {
+        { HerdEval::kBlipHerd,           { 105.0f, 80.0f, 105.0f } },
+        { HerdEval::kBlipMapDestination, { 150.0f, 80.0f, 100.0f } },
+        { HerdEval::kBlipObjective,      { 220.0f, 80.0f, 100.0f } },
+        { HerdEval::kBlipObjective,      { 101.0f, 80.0f, 100.0f } },
+    };
+    REQUIRE(HerdEval::selectObjectiveTarget(blips, leader, target, isWp));
+    REQUIRE(!isWp);
+    REQUIRE(std::fabs(target.x - 220.0f) < 0.01f);
+
+    std::vector<RawBlipInfo> wpOnly = {
+        { HerdEval::kBlipHerd,           { 105.0f, 80.0f, 105.0f } },
+        { HerdEval::kBlipMapDestination, { 180.0f, 80.0f, 140.0f } },
+    };
+    REQUIRE(HerdEval::selectObjectiveTarget(wpOnly, leader, target, isWp));
+    REQUIRE(isWp);
+    REQUIRE(std::fabs(target.x - 180.0f) < 0.01f);
+
+    REQUIRE(HerdEval::selectLeaderObjectiveMoveType(10.0f, 100.0f) == 2);
+    REQUIRE(HerdEval::selectLeaderObjectiveMoveType(25.0f, 100.0f) == 1);
+    REQUIRE(HerdEval::selectLeaderObjectiveMoveType(42.0f, 100.0f) == 0);
+    REQUIRE(HerdEval::selectLeaderObjectiveMoveType(10.0f,   2.0f) == 0);
+    std::cout << "[PASS] Objective blip target selection and pace matching\n";
 }
 
 void testCowAssistDecisions() {
@@ -152,10 +182,11 @@ int main() {
     testCattleEnumClassification();
     testSquadRoleClassification();
     testLeaderSelection();
+    testObjectiveTargetAndPace();
     testCowAssistDecisions();
     testRegroupFormationSlots();
     testLocalizationParity();
     testThemes();
-    std::cout << "All 7 Easy Herding unit test suites PASSED!\n";
+    std::cout << "All 8 Easy Herding unit test suites PASSED!\n";
     return 0;
 }

@@ -12,6 +12,7 @@ constexpr size_t kThrOffThreadId = 0x08;
 constexpr size_t kThrOffState    = 0x14;
 constexpr size_t kActorTableCap  = 128;
 constexpr size_t kMaxSquads      = 64;
+constexpr size_t kBlipTableCap   = 256;
 constexpr size_t kGohVtableNameSlotOffset = 0x1D0;
 
 struct alignas(16) ScrNativeCallContext {
@@ -384,6 +385,60 @@ size_t safeEnumerateSquads(
     return found;
 }
 
+size_t safeEnumerateActiveBlips(
+    uintptr_t blipTableAddr,
+    RawBlipInfo* outArr,
+    size_t maxOut)
+{
+    size_t found = 0;
+    __try {
+        if (!blipTableAddr || !outArr || maxOut == 0) return 0;
+        uintptr_t tbl = *reinterpret_cast<const uintptr_t*>(blipTableAddr);
+        if (tbl < 0x10000) return 0;
+
+        for (size_t i = 0; i < kBlipTableCap && found < maxOut; ++i) {
+            uintptr_t entry = tbl + i * 16;
+            uintptr_t blip = *reinterpret_cast<const uintptr_t*>(entry);
+            uint16_t gen = *reinterpret_cast<const uint16_t*>(entry + 8);
+            uint16_t freeFlag = *reinterpret_cast<const uint16_t*>(entry + 10);
+            if (blip < 0x10000 || freeFlag != 0) continue;
+
+            uint16_t blipSlot = *reinterpret_cast<const uint16_t*>(blip + 0x14);
+            uint16_t blipGen = *reinterpret_cast<const uint16_t*>(blip + 0x16);
+            if (blipSlot != static_cast<uint16_t>(i) || blipGen != gen) continue;
+
+            uint8_t flags = *reinterpret_cast<const uint8_t*>(blip + 0x5B);
+            if ((flags & 0x05u) != 0x05u) continue;
+
+            int32_t iconId = *reinterpret_cast<const int32_t*>(blip + 0x3C);
+            float bx = *reinterpret_cast<const float*>(blip + 0x00);
+            float by = *reinterpret_cast<const float*>(blip + 0x04);
+            float bz = -(*reinterpret_cast<const float*>(blip + 0x08));
+
+            if (!(bx > -9000.0f && bx < 9000.0f && by > -500.0f && by < 2000.0f && bz > -9000.0f && bz < 9000.0f)) {
+                continue;
+            }
+            if (bx == 0.0f && by == 0.0f && bz == 0.0f) continue;
+
+            outArr[found].iconId = iconId;
+            outArr[found].pos = { bx, by, bz };
+            found++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return found;
+    }
+    return found;
+}
+
+uintptr_t extractBlipTableFromIsBlipValid(uintptr_t fnAddr) {
+    if (fnAddr < 0x10000) return 0;
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(fnAddr);
+    if (p[9] == 0x48 && p[10] == 0x8B && p[11] == 0x05) {
+        return resolveRipRel32(p + 12);
+    }
+    return 0;
+}
+
 uintptr_t* safeFindScrThreadUpdateSlot(uintptr_t smThreadsAddr) {
     __try {
         if (!smThreadsAddr) return nullptr;
@@ -448,9 +503,12 @@ bool RdrNatives::init() {
     m_fnSetActorAllowWeaponReactions = resolve("SET_ACTOR_ALLOW_WEAPON_REACTIONS");
     m_fnTaskClear = resolve("TASK_CLEAR");
     m_fnTaskGoNearActor = resolve("TASK_GO_NEAR_ACTOR");
+    m_fnTaskGoNearCoord = resolve("TASK_GO_NEAR_COORD");
     m_fnTaskFollowActor = resolve("TASK_FOLLOW_ACTOR");
     m_fnTeleportActor = resolve("TELEPORT_ACTOR");
     m_fnFindGroundIntersection = resolve("FIND_GROUND_INTERSECTION");
+
+    m_blipTableAddr = extractBlipTableFromIsBlipValid(reinterpret_cast<uintptr_t>(m_fnIsBlipValid));
 
     if (!m_smThreadsAddr || !m_actorTableAddr || !m_actorEnumTableAddr || !m_actorEnumCountAddr ||
         !m_fnGetPlayerActor || !m_fnGetPosition || !m_fnIsActorValid || !m_fnIsActorAlive) {
@@ -563,6 +621,15 @@ void RdrNatives::enumerateSquads(std::vector<RawSquadInfo>& out) const {
         info.name = buf[i].name;
         out.push_back(std::move(info));
     }
+}
+
+void RdrNatives::enumerateActiveBlips(std::vector<RawBlipInfo>& out) const {
+    out.clear();
+    if (!m_initialized || !m_blipTableAddr) return;
+
+    RawBlipInfo buf[kBlipTableCap];
+    size_t n = safeEnumerateActiveBlips(m_blipTableAddr, buf, kBlipTableCap);
+    out.assign(buf, buf + n);
 }
 
 uint32_t RdrNatives::getPlayerActor(int32_t slot) const {
@@ -727,6 +794,19 @@ void RdrNatives::taskGoNearActor(uint32_t actor, uint32_t targetActor, float dis
     };
     uint64_t ret[3] = {};
     safeInvokeNative(m_fnTaskGoNearActor, args, 4, ret, nullptr);
+}
+
+void RdrNatives::taskGoNearCoord(uint32_t actor, const Vec3& targetPos, float stopDist, int32_t moveType) const {
+    if (actor == 0 || !m_fnTaskGoNearCoord) return;
+    float posBuf[4] = { targetPos.x, targetPos.y, targetPos.z, 0.0f };
+    uint64_t args[4] = {
+        actor,
+        reinterpret_cast<uintptr_t>(posBuf),
+        packFloat(stopDist),
+        static_cast<uint64_t>(static_cast<uint32_t>(moveType))
+    };
+    uint64_t ret[3] = {};
+    safeInvokeNative(m_fnTaskGoNearCoord, args, 4, ret, nullptr);
 }
 
 void RdrNatives::taskFollowActor(uint32_t actor, uint32_t targetActor) const {

@@ -9,6 +9,7 @@
 namespace {
 
 constexpr uint64_t kTaskCooldownMs = 1200;
+constexpr uint64_t kLeaderGuideCooldownMs = 800;
 constexpr uint64_t kTeleportCooldownMs = 2400;
 constexpr float kDegToRad = 0.0174532925f;
 
@@ -186,7 +187,7 @@ void HerdManager::onGameThreadTick() {
         HerdCowSample sample{};
         sample.handle = c.handle;
         sample.inMainSquad = inMain;
-        sample.isStraggler = inStragg;
+        sample.isStraggler = inStragg || HerdEval::isHerdStragglerBlipIcon(blipIcon);
         sample.isDelivered = inGoal;
         sample.blipIcon = blipIcon;
         sample.pos = pos;
@@ -238,7 +239,21 @@ void HerdManager::onGameThreadTick() {
     }
 
     float leaderHeading = hasLeader ? m_natives.getHeading(leaderHandle) : 0.0f;
+    float leaderDistMeters = (hasLeader && hasPlayerPos) ? HerdEval::horizontalDistance(playerPos, leaderPos) : 0.0f;
+
+    bool hasObjective = false;
+    bool objectiveIsWaypoint = false;
+    Vec3 objectivePos{};
+    float objectiveDistMeters = 0.0f;
+
     if (hasLeader) {
+        std::vector<RawBlipInfo> activeBlips;
+        m_natives.enumerateActiveBlips(activeBlips);
+        hasObjective = HerdEval::selectObjectiveTarget(activeBlips, leaderPos, objectivePos, objectiveIsWaypoint);
+        if (hasObjective) {
+            objectiveDistMeters = HerdEval::horizontalDistance(leaderPos, objectivePos);
+        }
+
         if (m_hasPrevLeaderPos && m_prevLeaderHandle == leaderHandle) {
             float dx = leaderPos.x - m_prevLeaderPos.x;
             float dz = leaderPos.z - m_prevLeaderPos.z;
@@ -248,6 +263,12 @@ void HerdManager::onGameThreadTick() {
                 m_leaderFwdZ = dz / moved;
                 m_prevLeaderPos = leaderPos;
             }
+        } else if (hasObjective && objectiveDistMeters >= 1.0f) {
+            m_leaderFwdX = (objectivePos.x - leaderPos.x) / objectiveDistMeters;
+            m_leaderFwdZ = (objectivePos.z - leaderPos.z) / objectiveDistMeters;
+            m_prevLeaderHandle = leaderHandle;
+            m_prevLeaderPos = leaderPos;
+            m_hasPrevLeaderPos = true;
         } else {
             float rad = leaderHeading * kDegToRad;
             m_leaderFwdX = -std::sin(rad);
@@ -255,6 +276,14 @@ void HerdManager::onGameThreadTick() {
             m_prevLeaderHandle = leaderHandle;
             m_prevLeaderPos = leaderPos;
             m_hasPrevLeaderPos = true;
+        }
+
+        if (cfg.guideToObjective && hasObjective && hasPlayerPos) {
+            int32_t moveType = HerdEval::selectLeaderObjectiveMoveType(leaderDistMeters, objectiveDistMeters);
+            if (moveType > 0 && (nowMs - m_lastLeaderGuideMs >= kLeaderGuideCooldownMs)) {
+                m_natives.taskGoNearCoord(leaderHandle, objectivePos, 3.0f, moveType);
+                m_lastLeaderGuideMs = nowMs;
+            }
         }
     }
 
@@ -339,13 +368,16 @@ void HerdManager::onGameThreadTick() {
     }
 
     snap.herdActive = true;
+    snap.hasObjective = hasObjective;
+    snap.objectiveIsWaypoint = objectiveIsWaypoint;
     snap.totalCattle = static_cast<int>(herdCows.size());
     snap.activeCattle = activeCnt;
     snap.deliveredCattle = deliveredCnt;
     snap.stragglerCount = stragglerCnt;
     snap.maxSpreadMeters = maxSpread;
     snap.leaderHandle = leaderHandle;
-    snap.leaderDistMeters = (hasLeader && hasPlayerPos) ? HerdEval::horizontalDistance(playerPos, leaderPos) : 0.0f;
+    snap.leaderDistMeters = leaderDistMeters;
+    snap.objectiveDistMeters = objectiveDistMeters;
     snap.lastRegroupToastMs = m_lastRegroupToastMs;
 
     std::lock_guard<std::mutex> lock(m_snapMutex);

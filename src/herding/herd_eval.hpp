@@ -48,6 +48,30 @@ struct HerdCowSample {
  */
 namespace HerdEval {
 
+/**
+ * Verified RDR1 BlipIcon enum IDs (string table index + 297).
+ */
+inline constexpr int32_t kBlipObjective         = 330;
+inline constexpr int32_t kBlipObjectiveUp       = 331;
+inline constexpr int32_t kBlipObjectiveDown     = 332;
+inline constexpr int32_t kBlipCheckpointGeneric = 355;
+inline constexpr int32_t kBlipMapDestination    = 384;
+inline constexpr int32_t kBlipHerd              = 422;
+inline constexpr int32_t kBlipHerdMain          = 423;
+inline constexpr int32_t kBlipHerdStraggler     = 424;
+inline constexpr int32_t kBlipHerdReturn        = 425;
+
+inline bool isMissionObjectiveBlipIcon(int32_t iconId) {
+    return iconId == kBlipObjective ||
+           iconId == kBlipObjectiveUp ||
+           iconId == kBlipObjectiveDown ||
+           iconId == kBlipCheckpointGeneric;
+}
+
+inline bool isHerdStragglerBlipIcon(int32_t iconId) {
+    return iconId == kBlipHerdStraggler || iconId == kBlipHerdReturn;
+}
+
 inline std::string toLowerAscii(const char* s) {
     std::string out;
     if (!s) return out;
@@ -103,16 +127,23 @@ inline float horizontalDistance(const Vec3& a, const Vec3& b) {
 
 /**
  * Selects the best herd leader among active non-delivered cows:
- * 1) A cow carrying a unique blip icon among >= 3 blipped active cows (BLIP_HERD_MAIN).
- * 2) The designated main squad first member (preferredSquadLeader).
- * 3) Any alive main-squad member.
- * 4) The active cow closest to referencePos (player position).
+ * 1) Any active cow carrying the official BLIP_HERD_MAIN icon (423).
+ * 2) A cow carrying a unique blip icon among >= 3 blipped active cows.
+ * 3) The designated main squad first member (preferredSquadLeader).
+ * 4) Any alive main-squad member.
+ * 5) The active cow closest to referencePos (player position).
  */
 inline uint32_t selectHerdLeader(
     const std::vector<HerdCowSample>& cows,
     uint32_t preferredSquadLeader,
     const Vec3& referencePos)
 {
+    for (const auto& c : cows) {
+        if (!c.isDelivered && !c.isStraggler && c.blipIcon == kBlipHerdMain) {
+            return c.handle;
+        }
+    }
+
     std::unordered_map<int32_t, int> iconCounts;
     int blippedActive = 0;
     for (const auto& c : cows) {
@@ -209,6 +240,76 @@ inline CowAssistAction decideCowAction(
         return CowAssistAction::GuideTrot;
     }
     return CowAssistAction::None;
+}
+
+/**
+ * Selects the best destination coordinate for guiding the herd leader:
+ * Priority 1: closest active mission objective/checkpoint blip within [3.5m, 2500m].
+ * Priority 2: closest player custom map waypoint (BLIP_SET_MAP_DESTINATION) within [3.5m, 2500m].
+ */
+inline bool selectObjectiveTarget(
+    const std::vector<RawBlipInfo>& blips,
+    const Vec3& leaderPos,
+    Vec3& outTargetPos,
+    bool& outIsWaypoint)
+{
+    outTargetPos = {};
+    outIsWaypoint = false;
+
+    bool foundMission = false;
+    float bestMissionDist = 1e9f;
+    Vec3 bestMissionPos{};
+
+    bool foundWaypoint = false;
+    float bestWaypointDist = 1e9f;
+    Vec3 bestWaypointPos{};
+
+    for (const auto& b : blips) {
+        float d = horizontalDistance(leaderPos, b.pos);
+        if (d < 3.5f || d > 2500.0f) continue;
+
+        if (isMissionObjectiveBlipIcon(b.iconId)) {
+            if (d < bestMissionDist) {
+                bestMissionDist = d;
+                bestMissionPos = b.pos;
+                foundMission = true;
+            }
+        } else if (b.iconId == kBlipMapDestination) {
+            if (d < bestWaypointDist) {
+                bestWaypointDist = d;
+                bestWaypointPos = b.pos;
+                foundWaypoint = true;
+            }
+        }
+    }
+
+    if (foundMission) {
+        outTargetPos = bestMissionPos;
+        outIsWaypoint = false;
+        return true;
+    }
+    if (foundWaypoint) {
+        outTargetPos = bestWaypointPos;
+        outIsWaypoint = true;
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Picks a natural RDR1 moveType for steering the herd leader toward the objective based on
+ * player proximity so the herd trots briskly when driven closely, walks calmly if the player
+ * lags behind, and never runs off alone when the player is far away.
+ * Returns 0 (no move command), 1 (walk), or 2 (trot).
+ */
+inline int32_t selectLeaderObjectiveMoveType(
+    float playerToLeaderMeters,
+    float leaderToObjectiveMeters)
+{
+    if (leaderToObjectiveMeters < 3.5f) return 0;
+    if (playerToLeaderMeters > 35.0f) return 0;
+    if (playerToLeaderMeters <= 16.0f) return 2;
+    return 1;
 }
 
 /**

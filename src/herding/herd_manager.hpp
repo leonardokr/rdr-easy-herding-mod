@@ -18,12 +18,15 @@
 struct HerdSnapshot {
     bool herdActive = false;
     bool gamePaused = false;
+    bool hasObjective = false;
+    bool objectiveIsWaypoint = false;
     int totalCattle = 0;
     int activeCattle = 0;
     int deliveredCattle = 0;
     int stragglerCount = 0;
     float maxSpreadMeters = 0.0f;
     float leaderDistMeters = 0.0f;
+    float objectiveDistMeters = 0.0f;
     uint32_t leaderHandle = 0;
     uint64_t lastRegroupToastMs = 0;
 };
@@ -91,5 +94,6 @@ private:
     std::unordered_map<uint32_t, uint64_t> m_lastTaskMs;
     std::unordered_map<uint32_t, uint64_t> m_lastTeleportMs;
     std::unordered_set<uint32_t> m_invulnActors;
+    uint64_t m_lastLeaderGuideMs = 0;
     uint64_t m_lastRegroupToastMs = 0;
 };

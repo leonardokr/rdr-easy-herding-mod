@@ -9,7 +9,7 @@
 namespace {
 
 constexpr wchar_t kOverlayClassName[] = L"RdrEasyHerdingOverlayClass";
-constexpr int kMenuRowCount = 6;
+constexpr int kMenuRowCount = 7;
 constexpr float kRadiusPresets[4] = { 8.0f, 10.0f, 12.0f, 16.0f };
 
 LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -139,7 +139,7 @@ void HerdOverlay::handleMenuInput(HerdManager& manager, ModConfig& cfg, bool& di
     bool rightHit = isKeyPressedEdge(VK_RIGHT);
     bool activateHit = isKeyPressedEdge(VK_SPACE) || isKeyPressedEdge(VK_RETURN);
 
-    if (m_selectedRow == 4 && (leftHit || rightHit || activateHit)) {
+    if (m_selectedRow == 5 && (leftHit || rightHit || activateHit)) {
         int idx = findNearestRadiusPreset(cfg.followRadiusMeters);
         if (leftHit) {
             idx = (idx + 3) % 4;
@@ -157,26 +157,31 @@ void HerdOverlay::handleMenuInput(HerdManager& manager, ModConfig& cfg, bool& di
 
     switch (m_selectedRow) {
         case 0:
-            cfg.keepHerdTight = !cfg.keepHerdTight;
+            cfg.guideToObjective = !cfg.guideToObjective;
             manager.updateSettings(cfg);
             dirty = true;
             break;
         case 1:
-            cfg.preventStampede = !cfg.preventStampede;
+            cfg.keepHerdTight = !cfg.keepHerdTight;
             manager.updateSettings(cfg);
             dirty = true;
             break;
         case 2:
-            cfg.immortalHerd = !cfg.immortalHerd;
+            cfg.preventStampede = !cfg.preventStampede;
             manager.updateSettings(cfg);
             dirty = true;
             break;
         case 3:
+            cfg.immortalHerd = !cfg.immortalHerd;
+            manager.updateSettings(cfg);
+            dirty = true;
+            break;
+        case 4:
             cfg.showHudWhenHerding = !cfg.showHudWhenHerding;
             manager.updateSettings(cfg);
             dirty = true;
             break;
-        case 5:
+        case 6:
             manager.requestRegroupNow();
             dirty = true;
             break;
@@ -231,7 +236,7 @@ void HerdOverlay::renderHud(const HerdSnapshot& snap, const ModConfig& cfg, HWND
 
     uint64_t nowMs = GetTickCount64();
     bool showToast = (snap.lastRegroupToastMs > 0 && nowMs - snap.lastRegroupToastMs < 2500);
-    bool protectedOn = (cfg.keepHerdTight || cfg.preventStampede || cfg.immortalHerd);
+    bool protectedOn = (cfg.guideToObjective || cfg.keepHerdTight || cfg.preventStampede || cfg.immortalHerd);
 
     uint64_t h = 0x51A7E101ULL;
     DrawPrimitives::hashMix(h, static_cast<uint64_t>(snap.totalCattle));
@@ -240,6 +245,10 @@ void HerdOverlay::renderHud(const HerdSnapshot& snap, const ModConfig& cfg, HWND
     DrawPrimitives::hashMix(h, static_cast<uint64_t>(snap.stragglerCount));
     DrawPrimitives::hashMix(h, static_cast<uint64_t>(std::lround(snap.maxSpreadMeters)));
     DrawPrimitives::hashMix(h, static_cast<uint64_t>(std::lround(snap.leaderDistMeters)));
+    DrawPrimitives::hashMix(h, snap.hasObjective ? 1ULL : 0ULL);
+    DrawPrimitives::hashMix(h, snap.objectiveIsWaypoint ? 1ULL : 0ULL);
+    DrawPrimitives::hashMix(h, static_cast<uint64_t>(std::lround(snap.objectiveDistMeters)));
+    DrawPrimitives::hashMix(h, cfg.guideToObjective ? 1ULL : 0ULL);
     DrawPrimitives::hashMix(h, protectedOn ? 1ULL : 0ULL);
     DrawPrimitives::hashMix(h, showToast ? 1ULL : 0ULL);
     if (m_visible && h == m_lastRenderHash) return;
@@ -250,10 +259,11 @@ void HerdOverlay::renderHud(const HerdSnapshot& snap, const ModConfig& cfg, HWND
     float headerH = 30.0f * s;
     float statusH = 24.0f * s;
     float gridRowH = 22.0f * s;
+    float objRowH = snap.hasObjective ? gridRowH : 0.0f;
     float toastH = showToast ? (24.0f * s) : 0.0f;
 
     int w = static_cast<int>(std::lround(284.0f * s));
-    int panelHeight = static_cast<int>(std::lround(headerH + pad * 0.7f + statusH + gridRowH * 2.0f + toastH + pad));
+    int panelHeight = static_cast<int>(std::lround(headerH + pad * 0.7f + statusH + gridRowH * 2.0f + objRowH + toastH + pad));
 
     BITMAPINFO bmi{};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -350,6 +360,21 @@ void HerdOverlay::renderHud(const HerdSnapshot& snap, const ModConfig& cfg, HWND
             snap.maxSpreadMeters > cfg.followRadiusMeters ? static_cast<Brush*>(&accBr) : static_cast<Brush*>(&secBr));
         y += gridRowH;
 
+        if (snap.hasObjective) {
+            std::wstring objLbl = m_i18n.get(snap.objectiveIsWaypoint ? "hud.waypoint" : "hud.objective");
+            drawStatCell(
+                pad, y,
+                objLbl,
+                formatMeters(snap.objectiveDistMeters, unitM),
+                cfg.guideToObjective ? static_cast<Brush*>(&accBr) : static_cast<Brush*>(&secBr));
+            drawStatCell(
+                col2X, y,
+                m_i18n.get("hud.leader_dist"),
+                formatMeters(snap.leaderDistMeters, unitM),
+                &secBr);
+            y += gridRowH;
+        }
+
         if (showToast) {
             y += 3.0f * s;
             SolidBrush toastBg(Color(210, 22, 74, 44));
@@ -372,6 +397,7 @@ void HerdOverlay::renderMenu(const HerdSnapshot& snap, const ModConfig& cfg, HWN
 
     uint64_t h = 0x9E001234ULL;
     DrawPrimitives::hashMix(h, static_cast<uint64_t>(m_selectedRow));
+    DrawPrimitives::hashMix(h, cfg.guideToObjective ? 1ULL : 0ULL);
     DrawPrimitives::hashMix(h, cfg.keepHerdTight ? 1ULL : 0ULL);
     DrawPrimitives::hashMix(h, cfg.preventStampede ? 1ULL : 0ULL);
     DrawPrimitives::hashMix(h, cfg.immortalHerd ? 1ULL : 0ULL);
@@ -486,6 +512,7 @@ void HerdOverlay::renderMenu(const HerdSnapshot& snap, const ModConfig& cfg, HWN
         };
 
         const RowSpec rows[kMenuRowCount] = {
+            { "menu.opt.guide_objective",  "menu.opt.guide_objective_desc",  true,  cfg.guideToObjective },
             { "menu.opt.keep_tight",       "menu.opt.keep_tight_desc",       true,  cfg.keepHerdTight },
             { "menu.opt.prevent_stampede", "menu.opt.prevent_stampede_desc", true,  cfg.preventStampede },
             { "menu.opt.immortal_herd",    "menu.opt.immortal_herd_desc",    true,  cfg.immortalHerd },
@@ -525,11 +552,11 @@ void HerdOverlay::renderMenu(const HerdSnapshot& snap, const ModConfig& cfg, HWN
             RectF tRc(textX, y + 4.0f * s, textW, 20.0f * s);
             RectF dRc(textX, y + 23.0f * s, textW, 16.0f * s);
 
-            Brush* titleBrush = (i == 5) ? static_cast<Brush*>(&accBr) : static_cast<Brush*>(&priBr);
+            Brush* titleBrush = (i == 6) ? static_cast<Brush*>(&accBr) : static_cast<Brush*>(&priBr);
             g.DrawString(m_i18n.get(rows[i].titleKey).c_str(), -1, &rowTitleFont, tRc, &sfLeft, titleBrush);
             g.DrawString(m_i18n.get(rows[i].descKey).c_str(), -1, &rowDescFont, dRc, &sfLeft, &mutBr);
 
-            if (i == 4) {
+            if (i == 5) {
                 std::wstring valStr = L"\u25C0  " + formatMeters(cfg.followRadiusMeters, unitM) + L"  \u25B6";
                 RectF vRc(rx + rw - 110.0f * s, y + 4.0f * s, 98.0f * s, 20.0f * s);
                 g.DrawString(valStr.c_str(), -1, &rowTitleFont, vRc, &sfRight, &accBr);
