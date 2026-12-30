@@ -1,0 +1,245 @@
+name: CI and Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Validate source style, locales, and themes
+        shell: python
+        run: |
+          import json
+          import re
+          from pathlib import Path
+
+          for folder in ("src", "tests"):
+              for path in sorted(Path(folder).rglob("*")):
+                  if path.is_file():
+                      content = path.read_text(encoding="utf-8")
+                      for line_no, line in enumerate(content.splitlines(), 1):
+                          if "//" in line:
+                              raise SystemExit(f"Inline // comment found in {path}:{line_no}")
+
+          cmake_text = Path("CMakeLists.txt").read_text(encoding="utf-8")
+          for line_no, line in enumerate(cmake_text.splitlines(), 1):
+              if re.search(r"(^|\s)#", line):
+                  raise SystemExit(f"Inline # comment found in CMakeLists.txt:{line_no}")
+
+          locale_files = sorted(Path("lang").glob("*.json"))
+          if not locale_files:
+              raise SystemExit("No locale JSON files found in lang/.")
+          locale_key_sets = {}
+          for lf in locale_files:
+              data = json.loads(lf.read_text(encoding="utf-8"))
+              if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+                  raise SystemExit(f"Locale {lf} must be a flat string-to-string JSON object.")
+              locale_key_sets[lf.name] = set(data.keys())
+
+          base_locale_name, base_locale_keys = next(iter(locale_key_sets.items()))
+          for name, keys in locale_key_sets.items():
+              missing = sorted(base_locale_keys - keys)
+              extra = sorted(keys - base_locale_keys)
+              if missing or extra:
+                  raise SystemExit(f"Locale key mismatch in {name} vs {base_locale_name}: missing={missing}, extra={extra}")
+
+          theme_files = sorted(Path("themes").glob("*.json"))
+          if not theme_files:
+              raise SystemExit("No theme JSON files found in themes/.")
+          theme_key_sets = {}
+          for tf in theme_files:
+              data = json.loads(tf.read_text(encoding="utf-8"))
+              if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+                  raise SystemExit(f"Theme {tf} must be a flat string-to-string JSON object.")
+              theme_key_sets[tf.name] = set(data.keys())
+
+          base_theme_name, base_theme_keys = next(iter(theme_key_sets.items()))
+          for name, keys in theme_key_sets.items():
+              missing = sorted(base_theme_keys - keys)
+              extra = sorted(keys - base_theme_keys)
+              if missing or extra:
+                  raise SystemExit(f"Theme key mismatch in {name} vs {base_theme_name}: missing={missing}, extra={extra}")
+
+          print(f"Static checks passed: {len(locale_files)} locales ({len(base_locale_keys)} keys), {len(theme_files)} themes ({len(base_theme_keys)} keys).")
+
+  build-and-test:
+    name: Build, test, and package (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure CMake (MSVC x64)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Release targets
+        shell: pwsh
+        run: |
+          cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          .\build\Release\test_easy_herding.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package ASI, INI, locales, and themes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path (Get-Location) 'dist\staging'
+          $dist = Join-Path (Get-Location) 'dist'
+          if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          Copy-Item -Path 'build\Release\RDR.EasyHerding.asi' -Destination $stage -Force
+          Copy-Item -Path 'config\RDR.EasyHerding.ini' -Destination $stage -Force
+          Copy-Item -Path 'build\Release\RDR.EasyHerding' -Destination $stage -Recurse -Force
+          Copy-Item -Path 'README.md' -Destination $stage -Force
+
+          $zipPath = Join-Path $dist 'RDR.EasyHerding-windows-x64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path ($zipPath + '.sha256') -Value "$hash  RDR.EasyHerding-windows-x64.zip" -Encoding ASCII
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+              $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+          } finally {
+              $zip.Dispose()
+          }
+          $required = @(
+              'RDR.EasyHerding.asi',
+              'RDR.EasyHerding.ini',
+              'RDR.EasyHerding/lang/en_US.json',
+              'RDR.EasyHerding/lang/pt_BR.json',
+              'RDR.EasyHerding/themes/neutral.json',
+              'RDR.EasyHerding/themes/western.json',
+              'README.md'
+          )
+          foreach ($req in $required) {
+              if ($entries -notcontains $req) {
+                  throw "Missing required package entry: $req"
+              }
+          }
+          Write-Host "Packaged and verified $zipPath ($($entries.Count) entries, sha256=$hash)"
+      - name: Upload tested release package artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-package
+          path: |
+            dist/RDR.EasyHerding-windows-x64.zip
+            dist/RDR.EasyHerding-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  gate:
+    name: Quality Gate
+    if: always()
+    needs: [quality, build-and-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+          results = json.loads(os.environ['RESULTS'])
+          failed = [name for name, job in results.items() if job['result'] != 'success']
+          if failed:
+              raise SystemExit('Required checks did not pass: ' + ', '.join(failed))
+
+  release:
+    name: Release please
+    needs: [gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Create or update release pull request
+        id: release
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      - name: Request human release review
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_PRS: ${{ steps.release.outputs.prs }}
+          REVIEWER: ${{ vars.RELEASE_PR_REVIEWER || 'leonardokr' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          reviewer = os.environ["REVIEWER"].strip()
+          prs = json.loads(os.environ.get("RELEASE_PRS") or "[]")
+          for pr in prs:
+              number = pr.get("number")
+              if isinstance(number, int) and number > 0 and reviewer:
+                  subprocess.run(
+                      [
+                          "gh",
+                          "api",
+                          "--method",
+                          "POST",
+                          f"repos/{repo}/pulls/{number}/requested_reviewers",
+                          "-f",
+                          f"reviewers[]={reviewer}",
+                      ],
+                      check=True,
+                  )
+          PY
+
+  publish:
+    name: Publish Windows release package
+    needs: [release]
+    if: needs.release.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download tested Windows release package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-package
+          path: dist/
+      - name: Attach package and checksum to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag_name }}
+        run: >-
+          gh release upload "$RELEASE_TAG"
+          dist/RDR.EasyHerding-windows-x64.zip
+          dist/RDR.EasyHerding-windows-x64.zip.sha256
+          --clobber
